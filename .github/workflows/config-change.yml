@@ -48,12 +48,15 @@ jobs:
 
       - name: Apply configuration
         id: deploy
+        env:
+          PROMPT_VERSION: ${{ inputs.prompt_version }}
+          LLM_MODEL: ${{ inputs.model }}
         run: |
           previous=$(az containerapp revision list -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
             --query "[?properties.trafficWeight > \`0\`] | [0].name" -o tsv)
-          suffix="cfg-${{ inputs.prompt_version }}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          suffix="cfg-${PROMPT_VERSION}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --revision-suffix "$suffix" \
-            --set-env-vars PROMPT_VERSION="${{ inputs.prompt_version }}" LLM_MODEL="${{ inputs.model }}" -o none
+            --set-env-vars PROMPT_VERSION="$PROMPT_VERSION" LLM_MODEL="$LLM_MODEL" -o none
           revision="${CONTAINER_APP}--${suffix}"
           az containerapp ingress traffic set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
             --revision-weight "${revision}=100" -o none
