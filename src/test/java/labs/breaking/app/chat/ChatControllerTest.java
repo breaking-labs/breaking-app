@@ -37,6 +37,12 @@ class ChatControllerTest {
             mvc.perform(post("/api/chat").contentType(MediaType.APPLICATION_JSON).content("{\"message\": \"\"}"))
                     .andExpect(status().isBadRequest());
         }
+
+        @Test
+        void rejectsMalformedJson() throws Exception {
+            mvc.perform(post("/api/chat").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+                    .andExpect(status().isBadRequest());
+        }
     }
 
     @Nested

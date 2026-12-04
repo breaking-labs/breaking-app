@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -24,6 +25,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(LlmUnavailableException.class)
     public ProblemDetail llmUnavailable(LlmUnavailableException e) {
         return problem(HttpStatus.SERVICE_UNAVAILABLE, "llm-unavailable", e);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail unreadable(HttpMessageNotReadableException e) {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed request body");
+        detail.setTitle("bad-request");
+        return detail;
     }
 
     @ExceptionHandler(RuntimeException.class)
