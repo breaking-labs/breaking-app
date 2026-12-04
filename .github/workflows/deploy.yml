@@ -64,7 +64,7 @@ jobs:
         run: |
           previous=$(az containerapp revision list -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
             --query "[?properties.trafficWeight > \`0\`] | [0].name" -o tsv)
-          suffix="v${{ steps.image.outputs.version }}-${GITHUB_RUN_ATTEMPT}"
+          suffix="v${{ steps.image.outputs.version }}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
             --image "${{ steps.image.outputs.image }}" --revision-suffix "$suffix" -o none
           revision="${CONTAINER_APP}--${suffix}"
@@ -86,6 +86,8 @@ jobs:
           exit 1
 
       - name: Send Dynatrace deployment event
+        # Also when the smoke test fails: the revision already serves traffic.
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
         env:
           DT_ENV_URL: ${{ vars.DT_ENV_URL }}
           DT_API_TOKEN: ${{ secrets.DT_API_TOKEN }}

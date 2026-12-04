@@ -54,8 +54,11 @@ jobs:
         run: |
           previous=$(az containerapp revision list -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
             --query "[?properties.trafficWeight > \`0\`] | [0].name" -o tsv)
+          # Start from the revision serving traffic (it may be a rollback target), not from the latest one.
+          image=$(az containerapp revision show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --revision "$previous" \
+            --query "properties.template.containers[0].image" -o tsv)
           suffix="cfg-${PROMPT_VERSION}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --revision-suffix "$suffix" \
+          az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --revision-suffix "$suffix" --image "$image" \
             --set-env-vars PROMPT_VERSION="$PROMPT_VERSION" LLM_MODEL="$LLM_MODEL" -o none
           revision="${CONTAINER_APP}--${suffix}"
           az containerapp ingress traffic set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
