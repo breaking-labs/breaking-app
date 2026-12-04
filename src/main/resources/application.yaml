@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: breaking-app
+
+server:
+  shutdown: graceful
+
+app:
+  release:
+    version: ${APP_RELEASE_VERSION:local}
+    commit: ${APP_RELEASE_COMMIT:}
+    pull-request: ${APP_RELEASE_PULL_REQUEST:}
+    ticket: ${APP_RELEASE_TICKET:}
+  llm:
+    provider: ${LLM_PROVIDER:stub}
+    endpoint: ${AZURE_OPENAI_ENDPOINT:}
+    api-key: ${AZURE_OPENAI_API_KEY:}
+    model: ${LLM_MODEL:gpt-4o-mini}
+    prompt-version: ${PROMPT_VERSION:v1}
+    timeout: 20s
+  context:
+    ttl: ${CUSTOMER_CONTEXT_TTL:20m}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
