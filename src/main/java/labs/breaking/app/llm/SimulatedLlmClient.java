@@ -8,6 +8,22 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 class SimulatedLlmClient implements LlmClient {
 
+    /** The baseline model answers fast; any other model is slower, so a model change shows up as a latency change. */
+    static final String BASELINE_MODEL = "gpt-4o-mini";
+
+    private final long minLatencyMillis;
+    private final long maxLatencyMillis;
+
+    SimulatedLlmClient(String model) {
+        boolean baseline = BASELINE_MODEL.equals(model);
+        this.minLatencyMillis = baseline ? 40 : 900;
+        this.maxLatencyMillis = baseline ? 160 : 1600;
+    }
+
+    long maxLatencyMillis() {
+        return maxLatencyMillis;
+    }
+
     @Override
     public String system() {
         return "simulated";
@@ -24,9 +40,9 @@ class SimulatedLlmClient implements LlmClient {
         return "Sure! " + reply + " Is there anything else I can help you with?";
     }
 
-    private static void simulateLatency() {
+    private void simulateLatency() {
         try {
-            Thread.sleep(ThreadLocalRandom.current().nextLong(40, 160));
+            Thread.sleep(ThreadLocalRandom.current().nextLong(minLatencyMillis, maxLatencyMillis));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

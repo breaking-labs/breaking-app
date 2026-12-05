@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 public class LlmConfiguration {
 
     @Bean
-    LlmClient llmClient() {
-        return new SimulatedLlmClient();
+    LlmClient llmClient(LlmProperties properties) {
+        return new SimulatedLlmClient(properties.model());
     }
 }

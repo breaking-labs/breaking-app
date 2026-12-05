@@ -21,7 +21,7 @@ prompt like a real one would, so prompt and model changes behave realistically w
 |---|---|---|---|
 | Code regression, delayed | Merge [`demo/context-refresh-regression.patch`](demo/context-refresh-regression.patch) as an agent-written PR | Deployment event, then ~20 min later `500 internal-error` (NPE in `PromptCatalog`) once cached customer contexts expire | Roll back the revision, then hand the fix to a coding agent |
 | Prompt regression | Run the `config-change` workflow with `prompt_version=v2` | Configuration event, immediate `502 invalid-model-output` | Revert the prompt (config change), not the code |
-| Model change | Run `config-change` with another `model` | Configuration event, change in latency/errors | Revert the model setting |
+| Model change | Run `config-change` with another `model` (e.g. `gpt-4.1`) | Configuration event, then ~10x response time | Revert the model setting |
 
 The delay comes from `CustomerContextCache`: contexts are cached for `CUSTOMER_CONTEXT_TTL` (20 min). The patch
 changes only the refresh path, so tests and the post-deploy smoke test pass, and errors start when entries expire.
@@ -49,7 +49,7 @@ docker run -p 8080:8080 \
 
 | Env var | Default | Purpose |
 |---|---|---|
-| `LLM_MODEL` | `gpt-4o-mini` | Simulated model name, reported in telemetry and change events |
+| `LLM_MODEL` | `gpt-4o-mini` | Simulated model. Any other value answers ~10x slower (900-1600 ms), reported in telemetry and change events |
 | `PROMPT_VERSION` | `v1` | System prompt file in `src/main/resources/prompts/` |
 | `CUSTOMER_CONTEXT_TTL` | `20m` | Customer context cache TTL |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | | Dynatrace OTLP endpoint and `Api-Token` (scopes `openTelemetryTrace.ingest`, `metrics.ingest`, `logs.ingest`). Telemetry is off when unset |
