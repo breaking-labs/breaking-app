@@ -3,7 +3,6 @@ package labs.breaking.app.web;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
 import labs.breaking.app.chat.InvalidModelOutputException;
-import labs.breaking.app.llm.LlmUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -20,11 +19,6 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidModelOutputException.class)
     public ProblemDetail invalidModelOutput(InvalidModelOutputException e) {
         return problem(HttpStatus.BAD_GATEWAY, "invalid-model-output", e);
-    }
-
-    @ExceptionHandler(LlmUnavailableException.class)
-    public ProblemDetail llmUnavailable(LlmUnavailableException e) {
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, "llm-unavailable", e);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

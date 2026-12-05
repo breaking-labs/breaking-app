@@ -12,8 +12,8 @@ GET  /             tiny chat page
 ```
 
 The model must answer with `{"answer": ..., "confidence": ...}`. Anything else is a contract violation and returns
-`502 invalid-model-output`. With `LLM_PROVIDER=stub` (default) a deterministic local stub plays the model, so the
-app runs without Azure OpenAI.
+`502 invalid-model-output`. No real LLM is called: `SimulatedLlmClient` plays the model and follows the system
+prompt like a real one would, so prompt and model changes behave realistically without any AI service or cost.
 
 ## Failure scenarios
 
@@ -49,9 +49,7 @@ docker run -p 8080:8080 \
 
 | Env var | Default | Purpose |
 |---|---|---|
-| `LLM_PROVIDER` | `stub` | `stub` or `azure-openai` |
-| `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY` | | Azure OpenAI v1 API (`/openai/v1/chat/completions`) |
-| `LLM_MODEL` | `gpt-4o-mini` | Model deployment name |
+| `LLM_MODEL` | `gpt-4o-mini` | Simulated model name, reported in telemetry and change events |
 | `PROMPT_VERSION` | `v1` | System prompt file in `src/main/resources/prompts/` |
 | `CUSTOMER_CONTEXT_TTL` | `20m` | Customer context cache TTL |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | | Dynatrace OTLP endpoint and `Api-Token` (scopes `openTelemetryTrace.ingest`, `metrics.ingest`, `logs.ingest`). Telemetry is off when unset |

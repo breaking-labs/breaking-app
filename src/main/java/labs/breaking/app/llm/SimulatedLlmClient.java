@@ -3,14 +3,14 @@ package labs.breaking.app.llm;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Offline stand-in for the model. It follows the system prompt the way a real model would: it only
+ * Simulated model: no real LLM is called. It follows the system prompt the way a real model would: it only
  * answers in JSON when the prompt asks for it, so a prompt change can break the app without a code change.
  */
-class StubLlmClient implements LlmClient {
+class SimulatedLlmClient implements LlmClient {
 
     @Override
     public String system() {
-        return "stub";
+        return "simulated";
     }
 
     @Override

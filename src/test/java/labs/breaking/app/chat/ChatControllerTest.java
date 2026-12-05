@@ -25,7 +25,7 @@ class ChatControllerTest {
         MockMvc mvc;
 
         @Test
-        void answersWithStubModel() throws Exception {
+        void answersWithSimulatedModel() throws Exception {
             mvc.perform(post("/api/chat").contentType(MediaType.APPLICATION_JSON).content(BODY))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.promptVersion").value("v1"))
