@@ -1,0 +1,85 @@
+name: config-change
+
+# Prompt and model changes ship without a code change. They still create a new revision and a Dynatrace
+# event, so the ops agent can tell "a deploy broke it" apart from "a new prompt or model broke it".
+on:
+  workflow_dispatch:
+    inputs:
+      prompt_version:
+        description: System prompt version (src/main/resources/prompts)
+        type: choice
+        options: [v1, v2]
+        default: v1
+      model:
+        description: Model deployment name
+        type: string
+        default: gpt-4o-mini
+      ticket:
+        description: Ticket for this change (e.g. #12 or OPS-7)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  SERVICE_NAME: breaking-app
+  RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+  CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+  RELEASE_STAGE: ${{ vars.RELEASE_STAGE || 'demo' }}
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    environment: demo
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Apply configuration
+        id: deploy
+        env:
+          PROMPT_VERSION: ${{ inputs.prompt_version }}
+          LLM_MODEL: ${{ inputs.model }}
+        run: |
+          previous=$(az containerapp revision list -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+            --query "[?properties.trafficWeight > \`0\`] | [0].name" -o tsv)
+          # Start from the revision serving traffic (it may be a rollback target), not from the latest one.
+          image=$(az containerapp revision show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --revision "$previous" \
+            --query "properties.template.containers[0].image" -o tsv)
+          suffix="cfg-${PROMPT_VERSION}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --revision-suffix "$suffix" --image "$image" \
+            --set-env-vars PROMPT_VERSION="$PROMPT_VERSION" LLM_MODEL="$LLM_MODEL" -o none
+          revision="${CONTAINER_APP}--${suffix}"
+          az containerapp ingress traffic set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+            --revision-weight "${revision}=100" -o none
+          version=$(az containerapp show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+            --query "properties.template.containers[0].image" -o tsv | sed 's/.*://')
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Send Dynatrace configuration event
+        env:
+          DT_ENV_URL: ${{ vars.DT_ENV_URL }}
+          DT_API_TOKEN: ${{ secrets.DT_API_TOKEN }}
+          RELEASE_VERSION: ${{ steps.deploy.outputs.version }}
+          RELEASE_TICKET: ${{ inputs.ticket }}
+          CONTAINER_APP_REVISION: ${{ steps.deploy.outputs.revision }}
+          PREVIOUS_REVISION: ${{ steps.deploy.outputs.previous }}
+          PROMPT_VERSION: ${{ inputs.prompt_version }}
+          LLM_MODEL: ${{ inputs.model }}
+          CHANGE_KIND: ${{ 'prompt-or-model' }}
+        run: |
+          .github/scripts/dynatrace-event.sh CUSTOM_CONFIGURATION \
+            "Config ${SERVICE_NAME}: prompt ${PROMPT_VERSION}, model ${LLM_MODEL}"

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Breaking Labs support</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; }
+    textarea, input { width: 100%; box-sizing: border-box; margin: .25rem 0 1rem; padding: .5rem; }
+    pre { background: #f4f4f4; padding: 1rem; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Breaking Labs support</h1>
+  <label>Customer ID <input id="customer" value="c-1001"></label>
+  <label>Message <textarea id="message" rows="3">Where is my order?</textarea></label>
+  <button id="send">Send</button>
+  <pre id="out"></pre>
+  <script>
+    document.getElementById('send').addEventListener('click', async () => {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerId: document.getElementById('customer').value,
+          message: document.getElementById('message').value
+        })
+      });
+      document.getElementById('out').textContent = res.status + '\n' + JSON.stringify(await res.json(), null, 2);
+    });
+  </script>
+</body>
+</html>
