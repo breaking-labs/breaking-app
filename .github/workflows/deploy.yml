@@ -65,13 +65,15 @@ jobs:
           previous=$(az containerapp revision list -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
             --query "[?properties.trafficWeight > \`0\`] | [0].name" -o tsv)
           # A new revision copies the latest template, which after a rollback can hold a configuration that no longer
-          # serves traffic. Carry over the serving revision's prompt, model and context TTL instead.
+          # serves traffic. Set the serving revision's prompt, model and context TTL instead (app defaults if unset).
           config=()
           if [ -n "$previous" ]; then
-            mapfile -t config < <(az containerapp revision show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
-              --revision "$previous" --query "properties.template.containers[0].env" -o json |
-              jq -r '.[] | select(.value != null and (.name | IN("PROMPT_VERSION", "LLM_MODEL", "CUSTOMER_CONTEXT_TTL")))
-                | "\(.name)=\(.value)"')
+            serving_env=$(az containerapp revision show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+              --revision "$previous" --query "properties.template.containers[0].env" -o json)
+            mapfile -t config < <(jq -r '(map({(.name): .value}) | add // {}) as $env
+              | {PROMPT_VERSION: "v1", LLM_MODEL: "gpt-4o-mini", CUSTOMER_CONTEXT_TTL: "20m"}
+              | to_entries[] | "\(.key)=\($env[.key] // .value)"' <<<"$serving_env")
+            [ "${#config[@]}" -eq 3 ] || { echo "could not read the configuration of $previous" >&2; exit 1; }
           fi
           suffix="v${{ steps.image.outputs.version }}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \

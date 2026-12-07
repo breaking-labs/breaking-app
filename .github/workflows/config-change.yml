@@ -63,10 +63,11 @@ jobs:
           serving=$(az containerapp revision show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --revision "$previous" \
             --query "properties.template.containers[0]" -o json)
           image=$(jq -r .image <<<"$serving")
-          ttl="${CONTEXT_TTL:-$(jq -r '.env[]? | select(.name == "CUSTOMER_CONTEXT_TTL") | .value // empty' <<<"$serving")}"
+          ttl="${CONTEXT_TTL:-$(jq -r '.env[]? | select(.name == "CUSTOMER_CONTEXT_TTL") | .value' <<<"$serving")}"
+          ttl="${ttl:-20m}"
           suffix="cfg-${PROMPT_VERSION}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --revision-suffix "$suffix" --image "$image" \
-            --set-env-vars PROMPT_VERSION="$PROMPT_VERSION" LLM_MODEL="$LLM_MODEL" ${ttl:+CUSTOMER_CONTEXT_TTL="$ttl"} -o none
+            --set-env-vars PROMPT_VERSION="$PROMPT_VERSION" LLM_MODEL="$LLM_MODEL" CUSTOMER_CONTEXT_TTL="$ttl" -o none
           revision="${CONTAINER_APP}--${suffix}"
           az containerapp ingress traffic set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
             --revision-weight "${revision}=100" -o none
