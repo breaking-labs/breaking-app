@@ -70,7 +70,7 @@ jobs:
           if [ -n "$previous" ]; then
             serving_env=$(az containerapp revision show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
               --revision "$previous" --query "properties.template.containers[0].env" -o json)
-            mapfile -t config < <(jq -r '(map({(.name): .value}) | add // {}) as $env
+            mapfile -t config < <(jq -r '((. // []) | map({(.name): .value}) | add // {}) as $env
               | {PROMPT_VERSION: "v1", LLM_MODEL: "gpt-4o-mini", CUSTOMER_CONTEXT_TTL: "20m"}
               | to_entries[] | "\(.key)=\($env[.key] // .value)"' <<<"$serving_env")
             [ "${#config[@]}" -eq 3 ] || { echo "could not read the configuration of $previous" >&2; exit 1; }
