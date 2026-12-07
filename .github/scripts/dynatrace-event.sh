@@ -58,7 +58,7 @@ payload=$(jq -n \
     }
   } | .properties |= with_entries(select(.value != ""))')
 
-curl -fsS -X POST "${DT_ENV_URL%/}/api/v2/events/ingest" \
+curl -sS --fail-with-body --retry 4 --retry-delay 5 --retry-all-errors -X POST "${DT_ENV_URL%/}/api/v2/events/ingest" \
   -H "Authorization: Api-Token ${DT_API_TOKEN}" \
   -H "Content-Type: application/json; charset=utf-8" \
   -d "$payload"
