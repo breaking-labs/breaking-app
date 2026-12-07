@@ -64,15 +64,31 @@ jobs:
         run: |
           previous=$(az containerapp revision list -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
             --query "[?properties.trafficWeight > \`0\`] | [0].name" -o tsv)
+          # A new revision copies the latest template, which after a rollback can hold a configuration that no longer
+          # serves traffic. Carry over the serving revision's prompt, model and context TTL instead.
+          config=()
+          if [ -n "$previous" ]; then
+            mapfile -t config < <(az containerapp revision show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+              --revision "$previous" --query "properties.template.containers[0].env" -o json |
+              jq -r '.[] | select(.value != null and (.name | IN("PROMPT_VERSION", "LLM_MODEL", "CUSTOMER_CONTEXT_TTL")))
+                | "\(.name)=\(.value)"')
+          fi
           suffix="v${{ steps.image.outputs.version }}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
-            --image "${{ steps.image.outputs.image }}" --revision-suffix "$suffix" -o none
+            --image "${{ steps.image.outputs.image }}" --revision-suffix "$suffix" \
+            ${config[@]:+--set-env-vars "${config[@]}"} -o none
           revision="${CONTAINER_APP}--${suffix}"
           # A rollback pins traffic to an older revision; a new deploy is a roll forward, so give it all traffic.
           az containerapp ingress traffic set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
             --revision-weight "${revision}=100" -o none
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          for setting in "${config[@]}"; do
+            case "$setting" in
+              PROMPT_VERSION=*) echo "prompt_version=${setting#*=}" >> "$GITHUB_OUTPUT" ;;
+              LLM_MODEL=*) echo "model=${setting#*=}" >> "$GITHUB_OUTPUT" ;;
+            esac
+          done
           fqdn=$(az containerapp show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
             --query properties.configuration.ingress.fqdn -o tsv)
           echo "fqdn=$fqdn" >> "$GITHUB_OUTPUT"
@@ -97,6 +113,8 @@ jobs:
           RELEASE_TICKET: ${{ steps.change.outputs.ticket }}
           CONTAINER_APP_REVISION: ${{ steps.deploy.outputs.revision }}
           PREVIOUS_REVISION: ${{ steps.deploy.outputs.previous }}
+          PROMPT_VERSION: ${{ steps.deploy.outputs.prompt_version }}
+          LLM_MODEL: ${{ steps.deploy.outputs.model }}
           CHANGE_KIND: code
         run: |
           .github/scripts/dynatrace-event.sh CUSTOM_DEPLOYMENT \
