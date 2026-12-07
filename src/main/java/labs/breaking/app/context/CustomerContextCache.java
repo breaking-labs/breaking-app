@@ -40,8 +40,10 @@ public class CustomerContextCache {
         return entry.context();
     }
 
+    /** Refresh with the cheaper change-feed lookup instead of a full CRM read. */
     private CustomerContext refresh(String customerId, CustomerContext previous) {
-        return directory.lookup(customerId);
+        CustomerChanges changes = directory.lookupChanges(customerId);
+        return new CustomerContext(customerId, previous.name(), changes.tier(), changes.openOrders());
     }
 
     private record Entry(CustomerContext context, Instant loadedAt) {
