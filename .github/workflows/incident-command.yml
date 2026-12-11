@@ -16,11 +16,10 @@ permissions:
   contents: read
   issues: write
 
-concurrency:
-  group: incident-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
+# No concurrency group: every comment on the issue would join it and could replace a pending /approve. The agent
+# serializes decisions itself and refuses a second one (HTTP 409).
 env:
+  GH_REPO: ${{ github.repository }}
   AGENT_URL: ${{ vars.AGENT_URL }}
   ISSUE: ${{ github.event.issue.number }}
 
