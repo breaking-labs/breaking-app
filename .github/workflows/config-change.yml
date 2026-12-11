@@ -63,7 +63,7 @@ jobs:
           fi
           gh issue view "$number" -R "$repo" --json number >/dev/null ||
             { echo "::error::issue ${repo}#${number} not found"; exit 1; }
-          if [ "$repo" = "$GITHUB_REPOSITORY" ]; then ref="#${number}"; else ref="${repo}#${number}"; fi
+          if [ "${repo,,}" = "${GITHUB_REPOSITORY,,}" ]; then ref="#${number}"; else ref="${repo}#${number}"; fi
           echo "ticket=${ref}" >> "$GITHUB_OUTPUT"
 
       - uses: azure/login@v2
