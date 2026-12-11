@@ -1,0 +1,120 @@
+name: incident-command
+
+# People work incidents on the issue the ops agent opens for each one (label "incident"). A comment with a command
+# reaches the agent through this workflow; only people with write access may use it.
+#   /approve           roll back. The rollback job waits in environment production-rollback for a required reviewer,
+#                      and the agent checks with GitHub who requested and who approved this run.
+#   /reject <reason>   keep the change and roll forward through the hand-off issue.
+#   /cause <n|none>    confirm row n of the incident's change table as the cause, or none of them.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: incident-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+env:
+  AGENT_URL: ${{ vars.AGENT_URL }}
+  ISSUE: ${{ github.event.issue.number }}
+
+jobs:
+  parse:
+    if: >-
+      !github.event.issue.pull_request && contains(github.event.issue.labels.*.name, 'incident') &&
+      startsWith(github.event.comment.body, '/')
+    runs-on: ubuntu-latest
+    outputs:
+      command: ${{ steps.parse.outputs.command }}
+      argument: ${{ steps.parse.outputs.argument }}
+      incident: ${{ steps.parse.outputs.incident }}
+    steps:
+      - name: Check the commenter and parse the command
+        id: parse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ACTOR: ${{ github.event.comment.user.login }}
+        run: |
+          read -r command argument <<<"$(head -1 <<<"$COMMENT" | tr -d '\r')" || true
+          case "$command" in
+            /approve | /reject | /cause) ;;
+            *) echo "not an incident command: ${command}"; exit 0 ;;
+          esac
+          incident=$(grep -oE 'breaking-agent:incident=[0-9a-f]+' <<<"$ISSUE_BODY" | head -1 | cut -d= -f2 || true)
+          if [ -z "$incident" ]; then
+            gh issue comment "$ISSUE" --body "\`${command}\` ignored: this issue has no breaking-agent incident marker."
+            exit 1
+          fi
+          permission=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${ACTOR}/permission" -q .permission)
+          case "$permission" in
+            admin | maintain | write) ;;
+            *)
+              gh issue comment "$ISSUE" --body "\`${command}\` ignored: @${ACTOR} needs write access to ${GITHUB_REPOSITORY}."
+              exit 1
+              ;;
+          esac
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}/reactions" -f content=eyes >/dev/null
+          if [ "$command" = /approve ]; then
+            gh issue comment "$ISSUE" --body "Rollback requested by @${ACTOR}. Someone else must approve the \`production-rollback\` deployment of [this run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) (*Review deployments*)."
+          fi
+          {
+            echo "command=${command#/}"
+            echo "incident=${incident}"
+            echo "argument=${argument}"
+          } >> "$GITHUB_OUTPUT"
+
+  rollback:
+    needs: parse
+    if: needs.parse.outputs.command == 'approve'
+    runs-on: ubuntu-latest
+    # Required reviewers (and "prevent self-review") are set on this environment by breaking-iac's configure-github.sh.
+    environment: production-rollback
+    steps:
+      - uses: actions/checkout@v4
+      - name: Roll back through the agent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGENT_TOKEN: ${{ secrets.AGENT_APPROVAL_TOKEN }}
+          INCIDENT: ${{ needs.parse.outputs.incident }}
+          COMMAND: approve
+          ACTOR: ${{ github.event.comment.user.login }}
+        # The agent ignores the approver named here: it reads requester and reviewer of this run from GitHub.
+        run: |
+          .github/scripts/agent-command.sh approve \
+            "$(jq -n --arg a "github:${ACTOR}" --arg r "$GITHUB_RUN_ID" '{approver: $a, github_run_id: $r}')"
+
+  decide:
+    needs: parse
+    if: needs.parse.outputs.command == 'reject' || needs.parse.outputs.command == 'cause'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tell the agent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGENT_TOKEN: ${{ secrets.AGENT_APPROVAL_TOKEN }}
+          INCIDENT: ${{ needs.parse.outputs.incident }}
+          COMMAND: ${{ needs.parse.outputs.command }}
+          ARGUMENT: ${{ needs.parse.outputs.argument }}
+          ACTOR: ${{ github.event.comment.user.login }}
+        run: |
+          if [ "$COMMAND" = reject ]; then
+            .github/scripts/agent-command.sh reject \
+              "$(jq -n --arg a "github:${ACTOR}" --arg r "${ARGUMENT:-rejected on GitHub}" '{approver: $a, reason: $r}')"
+          elif [ "$ARGUMENT" = none ]; then
+            .github/scripts/agent-command.sh feedback \
+              "$(jq -n --arg b "github:${ACTOR}" '{cause_event_id: null, by: $b, note: "none of the listed changes"}')"
+          elif [[ "$ARGUMENT" =~ ^[0-9]+$ ]]; then
+            .github/scripts/agent-command.sh feedback \
+              "$(jq -n --arg b "github:${ACTOR}" --argjson n "$ARGUMENT" '{cause_rank: $n, by: $b}')"
+          else
+            gh issue comment "$ISSUE" --body "Usage: \`/cause <n>\` with the row number of the change table, or \`/cause none\`."
+            exit 1
+          fi
