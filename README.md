@@ -72,8 +72,9 @@ docker run -p 8080:8080 \
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci` | PR | `mvn verify`, Docker build |
-| `deploy` | push to `main` | Test, resolve PR + ticket for the commit, `az acr build`, new Container Apps revision with 100% traffic, smoke test, `CUSTOM_DEPLOYMENT` event |
-| `config-change` | manual | New revision with `PROMPT_VERSION` / `LLM_MODEL`, `CUSTOM_CONFIGURATION` event |
+| `deploy` | push to `main` | Test, resolve PR + ticket for the commit, `az acr build`, new Container Apps revision with 100% traffic, smoke test, `CUSTOM_DEPLOYMENT` event, comment on the ticket |
+| `config-change` | manual | Check the ticket (a GitHub issue: `#12`, `owner/repo#12` or its URL), new revision with `PROMPT_VERSION` / `LLM_MODEL`, `CUSTOM_CONFIGURATION` event, comment on the ticket |
+| `incident-command` | comment on an `incident` issue | `/approve` (waits for a second reviewer in environment `production-rollback`), `/reject <reason>`, `/cause <n\|none>`: checks write access and calls the ops agent (`AGENT_URL`, secret `AGENT_APPROVAL_TOKEN`) |
 
 Ticket convention: `Fixes #123` in the PR body (GitHub Issues stand in for Jira/Linear), or a Jira-style key in the PR
 title or branch.

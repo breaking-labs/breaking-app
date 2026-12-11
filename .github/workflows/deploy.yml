@@ -9,6 +9,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  issues: write
   id-token: write
 
 concurrency:
@@ -121,3 +122,13 @@ jobs:
         run: |
           .github/scripts/dynatrace-event.sh CUSTOM_DEPLOYMENT \
             "Deploy ${SERVICE_NAME} ${RELEASE_VERSION} (PR ${RELEASE_PULL_REQUEST:-n/a})"
+
+      - name: Tell the ticket
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ steps.deploy.outputs.revision }}
+          PREVIOUS: ${{ steps.deploy.outputs.previous }}
+        run: |
+          .github/scripts/ticket-comment.sh "${{ steps.change.outputs.ticket }}" \
+            "Shipped to production: ${GITHUB_SHA::7} (PR #${{ steps.change.outputs.pull_request }}) in revision \`${REVISION}\` (previous \`${PREVIOUS}\`)."

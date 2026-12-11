@@ -15,9 +15,9 @@ on:
         type: string
         default: gpt-4o-mini
       ticket:
-        description: Ticket for this change (e.g. #12 or OPS-7)
+        description: GitHub issue this change is for (#12, owner/repo#12 or its URL)
         type: string
-        required: false
+        required: true
       context_ttl:
         description: Customer context TTL, e.g. 2m for a short demo (empty = keep the serving revision's)
         type: string
@@ -25,6 +25,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
   id-token: write
 
 concurrency:
@@ -43,6 +44,27 @@ jobs:
     environment: demo
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check the ticket
+        id: ticket
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TICKET: ${{ inputs.ticket }}
+        run: |
+          ref="${TICKET#https://github.com/}"
+          ref="${ref/\/issues\//#}"
+          if [[ "$ref" =~ ^#?([0-9]+)$ ]]; then
+            repo="$GITHUB_REPOSITORY" number="${BASH_REMATCH[1]}"
+          elif [[ "$ref" =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([0-9]+)$ ]]; then
+            repo="${BASH_REMATCH[1]}" number="${BASH_REMATCH[2]}"
+          else
+            echo "::error::ticket must be a GitHub issue: #12, owner/repo#12 or its URL (got '${TICKET}')"
+            exit 1
+          fi
+          gh issue view "$number" -R "$repo" --json number >/dev/null ||
+            { echo "::error::issue ${repo}#${number} not found"; exit 1; }
+          if [ "${repo,,}" = "${GITHUB_REPOSITORY,,}" ]; then ref="#${number}"; else ref="${repo}#${number}"; fi
+          echo "ticket=${ref}" >> "$GITHUB_OUTPUT"
 
       - uses: azure/login@v2
         with:
@@ -82,7 +104,7 @@ jobs:
           DT_ENV_URL: ${{ vars.DT_ENV_URL }}
           DT_API_TOKEN: ${{ secrets.DT_API_TOKEN }}
           RELEASE_VERSION: ${{ steps.deploy.outputs.version }}
-          RELEASE_TICKET: ${{ inputs.ticket }}
+          RELEASE_TICKET: ${{ steps.ticket.outputs.ticket }}
           CONTAINER_APP_REVISION: ${{ steps.deploy.outputs.revision }}
           PREVIOUS_REVISION: ${{ steps.deploy.outputs.previous }}
           PROMPT_VERSION: ${{ inputs.prompt_version }}
@@ -91,3 +113,14 @@ jobs:
         run: |
           .github/scripts/dynatrace-event.sh CUSTOM_CONFIGURATION \
             "Config ${SERVICE_NAME}: prompt ${PROMPT_VERSION}, model ${LLM_MODEL}"
+
+      - name: Tell the ticket
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROMPT_VERSION: ${{ inputs.prompt_version }}
+          LLM_MODEL: ${{ inputs.model }}
+          REVISION: ${{ steps.deploy.outputs.revision }}
+          PREVIOUS: ${{ steps.deploy.outputs.previous }}
+        run: |
+          .github/scripts/ticket-comment.sh "${{ steps.ticket.outputs.ticket }}" \
+            "Shipped to production: prompt \`${PROMPT_VERSION}\`, model \`${LLM_MODEL}\` in revision \`${REVISION}\` (previous \`${PREVIOUS}\`)."
