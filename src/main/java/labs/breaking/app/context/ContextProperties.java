@@ -7,6 +7,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record ContextProperties(Duration ttl) {
 
     public ContextProperties {
-        ttl = ttl == null ? Duration.ofMinutes(20) : ttl;
+        ttl = ttl == null ? Duration.ofMinutes(2) : ttl;
     }
 }

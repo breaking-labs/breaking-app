@@ -62,18 +62,22 @@ jobs:
 
       - name: Deploy new revision
         id: deploy
+        env:
+          CONTEXT_TTL: ${{ vars.CONTEXT_TTL }}
         run: |
           previous=$(az containerapp revision list -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
             --query "[?properties.trafficWeight > \`0\`] | [0].name" -o tsv)
           # A new revision copies the latest template, which after a rollback can hold a configuration that no longer
           # serves traffic. Set the serving revision's prompt, model and context TTL instead (app defaults if unset).
+          # The CONTEXT_TTL repo variable overrides the TTL: breaking-iac's demo/06-code-regression.sh sets it for one deploy.
           config=()
           if [ -n "$previous" ]; then
             serving_env=$(az containerapp revision show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
               --revision "$previous" --query "properties.template.containers[0].env" -o json)
-            mapfile -t config < <(jq -r '((. // []) | map({(.name): .value}) | add // {}) as $env
-              | {PROMPT_VERSION: "v1", LLM_MODEL: "gpt-4o-mini", CUSTOMER_CONTEXT_TTL: "20m"}
-              | to_entries[] | "\(.key)=\($env[.key] // .value)"' <<<"$serving_env")
+            mapfile -t config < <(jq -r --arg ttl "$CONTEXT_TTL" '((. // []) | map({(.name): .value}) | add // {}) as $env
+              | {PROMPT_VERSION: "v1", LLM_MODEL: "gpt-4o-mini", CUSTOMER_CONTEXT_TTL: "2m"}
+              | to_entries[]
+              | "\(.key)=\(if .key == "CUSTOMER_CONTEXT_TTL" and $ttl != "" then $ttl else $env[.key] // .value end)"' <<<"$serving_env")
             [ "${#config[@]}" -eq 3 ] || { echo "could not read the configuration of $previous" >&2; exit 1; }
           fi
           suffix="v${{ steps.image.outputs.version }}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"

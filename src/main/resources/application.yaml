@@ -15,7 +15,7 @@ app:
     model: ${LLM_MODEL:gpt-4o-mini}
     prompt-version: ${PROMPT_VERSION:v1}
   context:
-    ttl: ${CUSTOMER_CONTEXT_TTL:20m}
+    ttl: ${CUSTOMER_CONTEXT_TTL:2m}
 
 management:
   endpoints:
