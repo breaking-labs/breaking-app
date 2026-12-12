@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/** Caches CRM lookups per customer for {@code app.context.ttl} (20 minutes by default). */
+/** Caches CRM lookups per customer for {@code app.context.ttl} (2 minutes by default, so the demo regression shows up quickly). */
 @Component
 public class CustomerContextCache {
 
