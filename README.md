@@ -25,7 +25,8 @@ prompt like a real one would, so prompt and model changes behave realistically w
 
 The delay comes from `CustomerContextCache`: contexts are cached for `CUSTOMER_CONTEXT_TTL` (2 min by default, short
 enough for a live demo). The patch changes only the refresh path, so tests and the post-deploy smoke test pass, and
-errors start when entries expire. `demo/introduce-regression.sh` opens the ticket and the PR for you.
+errors start when entries expire. Deploys keep the serving revision's TTL; the `CONTEXT_TTL` repository variable
+(e.g. `90s`) overrides it. `demo/introduce-regression.sh` opens the ticket and the PR for you.
 
 ## Run locally
 
