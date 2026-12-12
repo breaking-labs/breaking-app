@@ -1,6 +1,6 @@
 name: incident-command
 # The agent only accepts an approval from a run whose title names the incident's issue: keep this format.
-run-name: incident #${{ github.event.issue.number }}
+run-name: "incident #${{ github.event.issue.number }}"
 
 # People work incidents on the issue the ops agent opens for each one (label "incident"). A comment with a command
 # reaches the agent through this workflow; only people with write access may use it.
