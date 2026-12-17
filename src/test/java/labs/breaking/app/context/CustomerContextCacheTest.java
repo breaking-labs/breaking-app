@@ -29,8 +29,8 @@ class CustomerContextCacheTest {
 
         CustomerContext refreshed = cache.get("c-1");
 
-        assertThat(refreshed.tier()).isNotNull();
-        assertThat(refreshed.name()).isNotNull();
+        assertThat(refreshed.customerId()).isEqualTo("c-1");
+        assertThat(refreshed.openOrders()).isNotNegative();
     }
 
     private static final class MutableClock extends Clock {
